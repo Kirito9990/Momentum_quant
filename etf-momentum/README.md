@@ -1,134 +1,71 @@
 # Quant ETF Momentum Research
 
-面向初学者的离线 Python 量化研究项目。目标是理解数据、数学、交易时间与验证方法，再研究 Momentum-Based ETF Allocation（基于动量的 ETF 资产配置）。当前仅完成第一轮：项目初始化、CSV 数据读取和基础测试。
+完整离线研究第一版：本地历史价格 → 60日动量 → 前二等权 → 每周信号 → 次交易日收盘成交 → 成本账本 → 风险指标 → 基准/图表/报告。
 
-所有内容均位于本目录，与父目录原有课件分离。仅使用人工合成价格，不代表真实 ETF 或真实市场收益。没有账户连接、交易接口、IBKR 自动下单或任何真实资金操作。
+先看 [START_HERE.md](START_HERE.md) 的数学与合成示例；逆向学习见 [LEARNING_GUIDE.md](LEARNING_GUIDE.md)，策略实验见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。第一阶段历史说明保留在 reports/phase1.md，不代表当前实现范围。
 
-## 1. 安装与第一次运行
+## 安装
 
-需要 Python **3.11 或以上**（本次使用 3.12）。在本目录操作：
+Python 3.12，每台电脑单独建环境；不要复制或提交.venv。Mac/Linux：
 
 ```sh
-cd etf-momentum  # 从仓库根目录进入
-python3.12 --version
 python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m pip install --no-deps -e .
-python -m pytest
-python -m etf_momentum data/synthetic_prices.csv --config config/research.json
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --no-deps -e .
+.venv/bin/python -m pytest
 ```
 
-若命令不存在，请用本机已安装的 Python 3.12 路径替换创建环境的命令，不要向系统 Python 安装依赖。两台电脑分别建立 `.venv`，不要复制或提交虚拟环境。首次安装依赖需要联网；读取数据与运行测试不需要联网。
-
-Windows PowerShell（需要先安装 Python 3.12；以下命令尚未在 Windows 执行验证）：
+Windows PowerShell（尚未实测）：
 
 ```powershell
-cd etf-momentum
-py -3.12 --version
 py -3.12 -m venv .venv
 $env:PYTHONUTF8 = "1"
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip install --no-deps -e .
 .\.venv\Scripts\python.exe -m pytest
-.\.venv\Scripts\python.exe -m etf_momentum data/synthetic_prices.csv --config config/research.json
-.\.venv\Scripts\python.exe -m pip check
 ```
 
-直接使用虚拟环境解释器，无需修改 PowerShell 执行策略。`PYTHONUTF8` 使本次终端中的 Python 及测试子进程采用 UTF-8，避免中文 CLI 输出受系统默认编码影响。新的终端需重新设置。
+所有命令在etf-momentum子目录运行。Windows把下文解释器替换为`.\.venv\Scripts\python.exe`。
 
-跨设备续学先读 [LEARNING_LOG.md](LEARNING_LOG.md)。2026-10-28 的重新验证记录单独保存在 `reports/verification-2026-10-28-macos.txt`；原 `reports/phase1.md` 与 `reports/environment.txt` 保留为历史证据，不能当作 Windows 验证结果。
+## 运行
 
-数据检查应报告 **90 行、3 个资产、0 条大幅变动**；这不是回测或收益报告。输入错误时命令以状态码 2 退出。所有依赖的直接版本已固定；具体测试环境和完整安装版本见 `reports/`。跨操作系统的完整环境锁定尚未完成。
+离线合成演示（仓库自带，不能代表真实ETF）：
 
-## 2. 目录与阶段计划
-
-```text
-etf-momentum/
-├── AGENTS.md                     开发与教学约定
-├── requirements.txt              pandas/numpy/matplotlib/pytest 固定版本
-├── pyproject.toml                Python 包及 pytest 配置
-├── config/research.json          集中参数（planned_* 尚未执行）
-├── data/
-│   ├── README.md                 数据契约与合成公式
-│   └── synthetic_prices.csv      90 行确定性合成数据
-├── src/etf_momentum/
-│   ├── config.py                 数据配置及参数校验
-│   ├── data.py                   CSV 校验及异常复核清单
-│   └── __main__.py               本地检查命令
-├── tests/                        数据、配置、命令行测试
-└── reports/                      阶段报告与测试证据
+```sh
+.venv/bin/python -m etf_momentum.research --config config/research.json
 ```
 
-| 阶段 | 内容 | 状态 |
-|---|---|---|
-| 本轮 | 初始化、数据读取、异常检查、基础测试 | 已实现 |
-| 下一轮 | 60 日动量、前两名等权目标、并列规则及信号层时间边界测试 | 未实现 |
-| 再下一轮 | 每周评估日历、延迟成交、成本、持仓与现金账本 | 未实现 |
-| 后续 | 风险收益指标、基准、图表、约束检查与完整报告 | 未实现 |
+公开ETF历史下载（首次需联网，默认SPY/QQQ/IWM/GLD/TLT，不用账户或Token）：
 
-matplotlib 已列入依赖，本轮尚未生成图表。请先理解数据表，再开始策略模块。
-
-## 3. 核心模块一：集中配置
-
-**解决的问题：** 避免把研究参数写在许多函数中。`load_data_config` 读取 `config/research.json` 的 `data` 段，并生成不可变的 `DataConfig` 对象。
-
-| 参数 | 含义 | 当前值 |
-|---|---|---|
-| `expected_symbols` | 必须出现的资产列，以及统一输出顺序 | SYNTH_A/B/C |
-| `min_rows` | 读取器接受的最少观测行数 | 1 |
-| `large_move_threshold` | 相邻观测收益绝对值的复核阈值 | 0.5，即 50% |
-
-数学边界：\(N \ge N_{\min}\)，\(h > 0\) 且有限。其中 \(N\) 是文件观测行数，\(N_{\min}\) 是最少行数，\(h\) 是大幅变动阈值。代码在 `DataConfig.__post_init__` 检查参数，在 `load_prices_csv` 检查实际行数。
-
-**手算验证：** 两行价格满足最少一行的要求；将最少行数设为三会报错。阈值设为 0、负数、NaN 或无穷大均无效，对应 `tests/test_config.py` 和 `test_min_rows_is_configurable`。
-
-`planned_strategy` 中的 60 日回看、前两名、每周评估，以及 `planned_backtest` 中的初始资金、1 个观测日延迟、手续费与滑点等均为**后续设计草案**，当前没有执行或完整验证。5 个基点手续费加 5 个基点滑点只是教学假设，不是任何券商报价；1 个基点等于 0.01%，即小数 0.0001。未来接入正式研究前应核对交易单位、税费、汇率、现金收益与成交可行性。
-
-## 4. 核心模块二：CSV 读取与数据质量
-
-**解决的问题：** 策略运算前先确认日期和价格可以被明确解释。每行代表同一个观测日，每列代表一个资产。完整契约见 `data/README.md`。
-
-记 \(P_{t,i}\) 为资产 \(i\) 在第 \(t\) 个观测日的价格：\(i\) 是资产编号，\(t\) 是按时间递增的行编号，不是自然日天数。要求每个价格为有限实数且 \(P_{t,i}>0\)。代码用 `pd.to_numeric` 转成数字，用 `np.isfinite` 排除 NaN 和无穷大，再检查正值。
-
-用于复核异常的相邻观测简单收益为：
-
-\[
-r_{t,i}=\frac{P_{t,i}}{P_{t-1,i}}-1,\qquad |r_{t,i}|>h
-\]
-
-其中 \(r_{t,i}\) 是两个相邻观测之间的价格变化比例；\(t-1\) 是前一行；\(|\cdot|\) 表示绝对值；\(h\) 为配置阈值。首行没有前一行，因此不定义首行收益。代码用 `prices.pct_change(fill_method=None).iloc[1:]` 对应公式，不填补数据，也不计算组合收益。
-
-**手算验证：** 100 → 110 对应 \(110/100-1=0.10\)，即 +10%；200 → 180 对应 −10%。100 → 160 为 +60%，超过 50% 阈值，因此出现在 `large_moves` 表中。100 → 150 恰好 +50%，不满足严格“大于”的条件，不会触发。测试分别检查正负变动和阈值边界。
-
-缺失价格、重复或乱序日期、非法日期、重复列、缺少/额外资产、非数值、非正数、无穷大、溢出与不规则 CSV 都会报错。读取器不排序、不删行、不填值、不剪裁价格。大幅变动会保留在原始输出，并附带日期、资产、收益供人工复核。
-
-```python
-from etf_momentum.config import load_data_config
-from etf_momentum.data import load_prices_csv
-
-config = load_data_config("config/research.json")
-loaded = load_prices_csv("data/synthetic_prices.csv", config)
-print(loaded.prices.head())       # DatetimeIndex + float64 资产列
-print(loaded.large_moves)         # 异常复核表，可能为空
+```sh
+.venv/bin/python -m etf_momentum.market --config config/market.json
+.venv/bin/python -m etf_momentum.research --config config/market.json
 ```
 
-**检查的边界：** 读取器不能证明数据真实，也不能识别缺失交易日、错误复权、停牌、时区错位或幸存者偏差。没有交易所日历时不重采样；若日期间隔跨多天，上述收益是跨该间隔的收益，不能直接当作单日收益年化。研究真实 ETF 时应先提供数据来源、授权、币种、复权口径与可用时间。
+已有下载目录将被拒绝覆盖。要更新数据，在market.json同时设置新的market.directory和simulation数据路径，再下载；保存旧快照。研究结果默认生成时间戳目录；也可用`--output reports/generated/my_experiment`指定不存在的新目录。打开其中report.html查看四张图、指标；CSV提供完整账本、成交与信号，summary.json含样本划分结果。
 
-## 5. 核心模块三：可复现与时间边界测试
+已运行的本机报告：`reports/generated/v1-market-final/report.html`（真实历史）与`reports/generated/v1-synthetic/report.html`（合成）。原始行情和生成物按.gitignore不上传；换设备需要自行下载或依法同步数据快照，不能假定重新下载完全一致。
 
-**解决的问题：** 把“应该正确”变成可重复的检查。`pytest` 覆盖手算结果、异常输入、配置、CLI 和文件不被修改。
+## 架构与约定
 
-令 \(D\) 表示一个有效价格文件，\(L(D)\) 表示读取结果。相同输入重复读取应满足 \(L(D)=L(D)\)，此处等号表示日期、列顺序、数值和复核清单完全相同。测试还会修改第一次读取的结果，确认第二次结果不受影响。
+- config.py / data.py：配置与严格CSV数据契约；只做可解释转换，异常拒绝。
+- market.py：下载适配、原始响应、复权价格、XNYS日历与SHA256来源。
+- backtest.py：动量、稳定排名、周频时序、成本成交、账本、指标；纯模拟函数可单独测试。
+- risk.py：只做多、无杠杆、现金/净值/目标权重检查。
+- research.py：策略、周频全资产等权、SPY买入持有的共同口径实验与HTML报告。
+- config/research.json：合成配置；config/market.json：实际五ETF配置，研究区间与留出边界事先固定。
+- tests：手算、时间、数据、对账、风险和离线端到端测试。
 
-若 \(D'\) 只改变 \(T\) 之后的有效价格，要求 \(L(D')_{\le T}=L(D)_{\le T}\)。\(T\) 是选定截止日期，\(\le T\) 表示仅比较该日期及此前行。测试将未来价格从 120 改为 900，核对过去价格和过去异常清单不变；历史空值也不能被未来价格填补。
+ETF采用供应商分红/拆股复权价格作为研究单位，不再另外计分红；这不是按原始价格执行的可下单份额。日历只确定预先公布交易日；样本最后一周须有下一周日历。完全并列按配置资产顺序，不因CSV列顺序改变排名。未就绪不生成目标，非评估日持仓延续。
 
-这些只是**读取层**的时间边界检查，不证明尚未实现的策略或回测没有泄漏。读取器是完整文件质量检查，会拒绝任何位置的坏数据，不能当作逐日在线数据服务。
+真实价格输入可以按data/README.md导入本地宽表，另提供独立日历与来源说明，配置data.expected_symbols及simulation路径。market配置的metadata哈希必须匹配；新来源须如实提供记录，不伪称Yahoo。
 
-## 6. 下一轮的数学与时间约定（尚未实现）
+核心公式、数值例子、为何采用及改进方向见学习指南。第一版不自动调参，不引入机器学习，不连接账户。无借款、卖空、止损或正动量过滤；价格缺日、非有限值及大幅变动会停止研究。交易成本按实际模拟交易额，费用不是券商报价。
 
-动量拟定义为 \(M_{t,i}=P_{t,i}/P_{t-L,i}-1\)，其中 \(M_{t,i}\) 是动量，\(L\) 是回看间隔，默认 60 个交易观测间隔。因此至少需要 **61 个价格观测**，不是 60 行价格。例如第 0 行为 100、第 60 行为 115，动量为 15%。当前读取器只要求至少一行；策略模块将另行验证预热窗口，不以填补历史数据凑足窗口。
+## 结论边界
 
-计划在已知本期收盘价后生成目标，下一交易观测日收盘模拟成交；成交前的价格变化由旧持仓承担，新持仓仅参与成交后的区间收益。每周评估时点、假期处理和排名并列规则将在实现前明确，并用时间线及未来数据扰动测试验证。前两名的目标权重各为 1/2，但成交成本意味着现金与净值必须单独对账。
+官方比赛账户及资格未评估。研究门槛按收盘持仓市值/净值、买卖成交额/前日净值计算，保留评估内所有现金日；官方计量细节待确认。不可把历史研究门槛通过当成比赛达标。
 
-比赛约束暂按用户提供的“日均持仓率 ≥50%、累计空仓 ≤10 个交易日”记录。未来必须明确评估区间、预热期和持仓率分母，展示原始统计与是否达标；目前均为**未评估**。不通过裁掉空仓日、隐藏异常或选择最优样本来制造达标或盈利结论。
+此次五ETF历史回测原策略落后两基准，留出收益为负。完整数据、价格复权、交易可行性、存续偏差和事后已知历史均限制结论。公共数据服务可变且不保证正确；yfinance不是Yahoo官方授权SDK，使用与分发须核对数据条款。
+
+来源文档：[yfinance](https://ranaroussi.github.io/yfinance/)、[exchange_calendars](https://github.com/gerrymanoim/exchange_calendars)、[正式赛事规则](https://fundconnecthk.com/docs/quant-competition-rules-2026-10-13.pdf)。未读取私人后台或数据凭证。

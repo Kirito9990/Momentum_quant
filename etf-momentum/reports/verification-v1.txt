@@ -1,0 +1,14 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.12.14, pytest-8.4.2, pluggy-1.7.0
+rootdir: /Users/andy/Documents/ChatGPT/FundConnect 2/etf-momentum
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.14.0
+collected 85 items
+
+tests/test_backtest.py .................                                 [ 20%]
+tests/test_cli.py ..                                                     [ 22%]
+tests/test_config.py ........................                            [ 50%]
+tests/test_data.py ..........................................            [100%]
+
+============================== 85 passed in 1.19s ==============================

@@ -1,25 +1,40 @@
 {
   "data": {
-    "expected_symbols": ["SYNTH_A", "SYNTH_B", "SYNTH_C"],
+    "expected_symbols": [
+      "SYNTH_A",
+      "SYNTH_B",
+      "SYNTH_C"
+    ],
     "min_rows": 1,
     "large_move_threshold": 0.5
   },
-  "planned_strategy": {
+  "user_supplied_competition_constraints": {
+    "min_average_exposure": 0.5,
+    "max_empty_sessions": 10
+  },
+  "simulation": {
     "lookback_sessions": 60,
     "top_n": 2,
     "rebalance_frequency": "weekly",
-    "weighting": "equal"
-  },
-  "planned_backtest": {
+    "weighting": "equal",
     "initial_cash": 100000.0,
     "execution_delay_sessions": 1,
     "commission_bps": 5.0,
     "slippage_bps": 5.0,
     "annualization_sessions": 252,
-    "annual_risk_free_rate": 0.0
-  },
-  "user_supplied_competition_constraints": {
+    "annual_risk_free_rate": 0.0,
     "min_average_exposure": 0.5,
-    "max_empty_sessions": 10
+    "max_empty_sessions": 10,
+    "min_average_turnover": 1.0,
+    "evaluation_start": "2024-01-02",
+    "evaluation_end": "2024-05-06",
+    "prices_file": "data/synthetic_prices.csv",
+    "calendar_file": "data/synthetic_calendar.csv"
+  },
+  "experiment": {
+    "label": "Synthetic demo",
+    "synthetic": true,
+    "holdout_start": "2024-04-01",
+    "price_basis": "synthetic prices"
   }
 }
