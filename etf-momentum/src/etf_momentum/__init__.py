@@ -1,1 +1,1 @@
-"""Offline ETF research. Phase 1 implements data validation only."""
+"""Monthly ETF dual-momentum research and manual share sizing."""

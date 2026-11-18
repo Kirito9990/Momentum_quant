@@ -9,7 +9,7 @@
 .venv/bin/python -m pytest
 ```
 
-回测默认生成 `backtest_results.png`，可用 `--output` 指定路径。三个入口均支持 `--abs-mom-mode ZERO` 或 `--abs-mom-mode SHY` 和 `--refresh`。Windows 把解释器替换为 `.\.venv\Scripts\python.exe`。旧周频研究仍从 `python -m etf_momentum.research` 运行。
+回测默认生成 `backtest_results.png`，可用 `--output` 指定路径。三个入口均支持 `--abs-mom-mode ZERO` 或 `--abs-mom-mode SHY` 和 `--refresh`。Windows 把解释器替换为 `.\.venv\Scripts\python.exe`。
 
 ### 价格与日历
 
