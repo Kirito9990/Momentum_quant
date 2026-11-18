@@ -1,6 +1,8 @@
 # Quant ETF Momentum Research
 
-完整离线研究第一版：本地历史价格 → 60日动量 → 前二等权 → 每周信号 → 次交易日收盘成交 → 成本账本 → 风险指标 → 基准/图表/报告。
+月度双动量的三个入口、缓存和手算示例见 [月度使用指南](MONTHLY_GUIDE.md)。
+
+原始周频研究第一版：本地历史价格 → 60日动量 → 前二等权 → 每周信号 → 次交易日收盘成交 → 成本账本 → 风险指标 → 基准/图表/报告。
 
 先看 [START_HERE.md](START_HERE.md) 的数学与合成示例；逆向学习见 [LEARNING_GUIDE.md](LEARNING_GUIDE.md)，策略实验见 [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)。第一阶段历史说明保留在 reports/phase1.md，不代表当前实现范围。
 
