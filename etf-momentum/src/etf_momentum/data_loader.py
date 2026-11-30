@@ -24,10 +24,10 @@ class PriceSnapshot:
     calendar: pd.DatetimeIndex
 
 
-def trading_calendar(end: pd.Timestamp) -> pd.DatetimeIndex:
+def trading_calendar(end: pd.Timestamp, start_date: str = DATA_START_DATE) -> pd.DatetimeIndex:
     """Include the full final month to distinguish it from an unfinished month."""
     month_end = end + pd.offsets.MonthEnd(0)
-    exchange = xcals.get_calendar("XNYS", start=DATA_START_DATE,
+    exchange = xcals.get_calendar("XNYS", start=start_date,
                                   end=month_end + pd.Timedelta(days=7))
     return exchange.sessions
 
@@ -44,7 +44,10 @@ def latest_completed_session(now: pd.Timestamp) -> pd.Timestamp:
     return session
 
 
-def download_snapshot(last_session: pd.Timestamp, cache_dir: Path) -> pd.DataFrame:
+def download_snapshot(
+    last_session: pd.Timestamp, cache_dir: Path, tickers: tuple[str, ...] = MONTHLY_ETFS,
+    *, start_date: str = DATA_START_DATE,
+) -> pd.DataFrame:
     """Fetch the entire adjusted history plus nominal prices of the last session."""
     import yfinance as yf
 
@@ -53,40 +56,45 @@ def download_snapshot(last_session: pd.Timestamp, cache_dir: Path) -> pd.DataFra
 
     def fetch(start: str, adjust: bool) -> pd.DataFrame:
         response = yf.download(
-            list(MONTHLY_ETFS), start=start, end=end, interval="1d",
+            list(tickers), start=start, end=end, interval="1d",
             auto_adjust=adjust, ignore_tz=True, progress=False, threads=False,
             repair=False, keepna=True, multi_level_index=True,
         )
         if response is None or response.empty or "Close" not in response:
             raise ValueError("Yahoo Finance returned no closing prices")
         close = response["Close"]
-        if set(close.columns) != set(MONTHLY_ETFS):
+        if set(close.columns) != set(tickers):
             raise ValueError("Yahoo Finance returned an incomplete ticker universe")
-        return close.loc[:, list(MONTHLY_ETFS)]
+        return close.loc[:, list(tickers)]
 
-    history = fetch(DATA_START_DATE, True)
+    history = fetch(start_date, True)
     nominal = fetch(last_session.date().isoformat(), False)
     if not nominal.index.equals(pd.DatetimeIndex([last_session])):
         raise ValueError("Latest completed session's nominal closes are unavailable")
     if not np.isfinite(nominal.to_numpy()).all() or (nominal <= 0).any().any():
         raise ValueError("Latest nominal closes must be finite and positive")
-    history = history.assign(**dict.fromkeys(QUOTE_COLUMNS, np.nan))
-    history.loc[last_session, QUOTE_COLUMNS] = nominal.iloc[0].to_numpy()
+    quote_columns = [f"close_{symbol}" for symbol in tickers]
+    history = history.assign(**dict.fromkeys(quote_columns, np.nan))
+    history.loc[last_session, quote_columns] = nominal.iloc[0].to_numpy()
     return history
 
 
-def validate_snapshot(frame: pd.DataFrame, last_session: pd.Timestamp) -> PriceSnapshot:
+def validate_snapshot(
+    frame: pd.DataFrame, last_session: pd.Timestamp, tickers: tuple[str, ...] = MONTHLY_ETFS,
+    *, start_date: str = DATA_START_DATE,
+) -> PriceSnapshot:
     """Reject partial price histories before using or replacing the cache."""
-    if list(frame.columns) != [*MONTHLY_ETFS, *QUOTE_COLUMNS]:
+    quote_columns = [f"close_{symbol}" for symbol in tickers]
+    if list(frame.columns) != [*tickers, *quote_columns]:
         raise ValueError("Unexpected cache columns")
-    calendar = trading_calendar(last_session)
+    calendar = trading_calendar(last_session, start_date)
     expected = calendar[calendar <= last_session]
     if not frame.index.equals(expected):
-        raise ValueError("Prices do not match every expected trading session from DATA_START_DATE")
-    adjusted = frame.loc[:, list(MONTHLY_ETFS)].astype(float)
+        raise ValueError(f"Prices do not match every expected trading session from {start_date}")
+    adjusted = frame.loc[:, list(tickers)].astype(float)
     adjusted.index = expected.rename("date")
-    close = frame.loc[last_session, QUOTE_COLUMNS].astype(float)
-    close.index = list(MONTHLY_ETFS)
+    close = frame.loc[last_session, quote_columns].astype(float)
+    close.index = list(tickers)
     if not np.isfinite(adjusted.to_numpy()).all() or (adjusted <= 0).any().any():
         raise ValueError("Adjusted prices must be finite and positive for every ETF and session")
     if not np.isfinite(close.to_numpy()).all() or (close <= 0).any():
@@ -94,9 +102,22 @@ def validate_snapshot(frame: pd.DataFrame, last_session: pd.Timestamp) -> PriceS
     return PriceSnapshot(adjusted, close, calendar)
 
 
+def read_cached_snapshot(
+    cache_path: Path, last_session: pd.Timestamp | None = None, *, tickers: tuple[str, ...] = MONTHLY_ETFS,
+    start_date: str = DATA_START_DATE,
+) -> PriceSnapshot:
+    """Read and validate a saved CSV, using its final session for offline replay."""
+    frame = pd.read_csv(cache_path, index_col="date", parse_dates=["date"], float_precision="round_trip")
+    if frame.empty or not isinstance(frame.index, pd.DatetimeIndex) or frame.index.hasnans:
+        raise ValueError("Cache must contain valid trading dates")
+    return validate_snapshot(frame, frame.index[-1] if last_session is None else last_session, tickers, start_date=start_date)
+
+
 def load_prices(
     cache_path: Path = MONTHLY_CACHE, *, refresh: bool = False,
     now: pd.Timestamp | None = None,
+    tickers: tuple[str, ...] = MONTHLY_ETFS,
+    start_date: str = DATA_START_DATE,
 ) -> PriceSnapshot:
     """Reuse eligible cache entries or replace the entire CSV after validation."""
     now = now if now is not None else pd.Timestamp.now(tz="UTC")
@@ -105,17 +126,14 @@ def load_prices(
         age = now.timestamp() - cache_path.stat().st_mtime
         if 0 <= age <= CACHE_TTL_SECONDS:
             try:
-                frame = pd.read_csv(
-                    cache_path, index_col="date", parse_dates=["date"], float_precision="round_trip",
-                )
-                return validate_snapshot(frame, session)
+                return read_cached_snapshot(cache_path, session, tickers=tickers, start_date=start_date)
             except (ValueError, KeyError):
                 # A new session, corrupt file, or schema change requires a full reload.
                 pass
 
     cache_path.parent.mkdir(parents=True, exist_ok=True)
-    frame = download_snapshot(session, cache_path.parent)
-    snapshot = validate_snapshot(frame, session)
+    frame = download_snapshot(session, cache_path.parent, tickers, start_date=start_date)
+    snapshot = validate_snapshot(frame, session, tickers, start_date=start_date)
     temp_path: Path | None = None
     try:
         with NamedTemporaryFile(dir=cache_path.parent, suffix=".csv", delete=False) as temp:
