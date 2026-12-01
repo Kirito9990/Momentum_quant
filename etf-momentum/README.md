@@ -2,7 +2,7 @@
 
 **v1.0.0 冻结模型**使用行业 Top 3 轮动、60 日逆波动率加权和 20% 日度追踪止损。`3_monthly_signal.py` 生成模拟盘整股调仓清单，`12_run_volatility_adjusted.py` 复现选定配置及其对照实验。
 
-`v1.0.0` 固定 `config.py` 和 `strategy.py` 的研究规则。`v1.0.0-paper` 固定整股执行、四路前瞻账本与现金审计的代码基线。历史行情的本地归档位置、校验值与复现条件见 [执行基线与行情快照](reports/monthly-verification.md#执行基线与行情快照)。
+`v1.0.0` 固定 `config.py` 和 `strategy.py` 的研究规则。`v1.0.0-paper` 固定整股执行、四路前瞻账本与现金审计的代码基线，封板时 81 项 pytest 全部通过。封存行情保存在本机，跨设备复现需单独同步同一份 CSV。[执行基线与行情快照](reports/monthly-verification.md#执行基线与行情快照)
 
 | 模块 | 冻结规则 |
 |---|---|
@@ -67,7 +67,7 @@ execution_date,ticker,delta_shares,price,fee
 
 防守仓剩余额度也应用自身 SMA200、行业相关性或组合方差约束、防守单资产上限及独立止损均属于未来单独研究。
 
-## v1.0.0 验收结果
+## v1.0.0 策略研究验收
 
 2019-07-01 至 2026-11-27 的历史回测采用 5 bps 估算费率。冻结模型的夏普仅领先 0.00022，年化双边换手为 1060.28%。发布时 59 项 pytest 全部通过。[完整实验和测试记录](reports/monthly-verification.md#行业加权与排名滞回验收)
 
