@@ -1,15 +1,14 @@
 """Build a manual whole-share target and trade-delta worksheet."""
 
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_FLOOR
+from decimal import Decimal, InvalidOperation
 import re
 from collections.abc import Mapping
 
-import numpy as np
 import pandas as pd
 
 from .config import MONTHLY_ETFS, TRANSACTION_COST
-from .portfolio import plan_rebalance
+from .whole_share_orders import Order, plan_whole_share_orders
 
 
 @dataclass(frozen=True)
@@ -20,6 +19,7 @@ class OrderWorksheet:
     modeled_fees: Decimal
     estimated_cash: Decimal
     turnover: Decimal
+    orders: tuple[Order, ...]
 
 
 def parse_holdings(value: str, tickers: tuple[str, ...] = MONTHLY_ETFS) -> dict[str, int]:
@@ -59,7 +59,7 @@ def parse_close_prices(value: str, tickers: tuple[str, ...] = MONTHLY_ETFS) -> p
 def build_order_sheet(
     target: pd.Series, nominal_close: pd.Series, capital: Decimal, cash_buffer: float,
     holdings: Mapping[str, int] | None = None, *, transaction_cost: float = TRANSACTION_COST,
-    rebalance_buffer: float = 0.0,
+    rebalance_buffer: float = 0.0, gap_cushion: float = 0.0,
 ) -> OrderWorksheet:
     """Estimate a long-only rebalance in whole shares using USD closing prices."""
     if not capital.is_finite() or capital <= 0:
@@ -75,89 +75,51 @@ def build_order_sheet(
            for symbol, shares in holdings.items()):
         raise ValueError("Holdings must be nonnegative whole shares of the configured ETFs")
 
-    prices = np.array([Decimal(str(nominal_close[symbol])) for symbol in tickers])
-    if any(not price.is_finite() or price <= 0 for price in prices):
+    prices = {symbol: Decimal(str(nominal_close[symbol])) for symbol in tickers}
+    if any(not price.is_finite() or price <= 0 for price in prices.values()):
         raise ValueError("Closing prices must be finite and positive")
-    weights = np.array([Decimal(str(target[symbol])) for symbol in tickers])
-    if any(not weight.is_finite() or weight < 0 for weight in weights):
-        raise ValueError("Target weights must be finite and nonnegative")
-    total_weight = weights.sum()
-    if abs(total_weight - 1) > Decimal("1e-12"):
-        raise ValueError("Target weights must sum to one")
-    weights = weights / total_weight
-
-    current_shares = [holdings.get(symbol, 0) for symbol in tickers]
-    current_values = prices * current_shares
-    current_cash = capital - current_values.sum()
+    current_values = {t: prices[t] * holdings.get(t, 0) for t in tickers}
+    current_cash = capital - sum(current_values.values())
     if current_cash < 0:
         raise ValueError("Listed ETF market values exceed equity. Check USD equity, shares and closes")
-    reserve = capital * Decimal(str(cash_buffer))
-    current_weights = current_values / capital
     rate = Decimal(str(transaction_cost))
-    weight_gaps = weights - current_weights
-    inside_buffer = np.abs(weight_gaps) <= Decimal(str(rebalance_buffer)) + Decimal("1e-12")
-    if rebalance_buffer:
-        targets = (capital - reserve) * weights
-        shares_after = _buffered_whole_shares(
-            prices, targets, current_shares, weight_gaps, inside_buffer, current_cash, reserve, rate,
-        )
-        traded = sum(abs(shares - current) * price for shares, current, price in zip(shares_after, current_shares, prices))
-        turnover, fees = traded / capital, traded * rate
-    else:
-        targets, turnover, fees = plan_rebalance(current_weights, weights, capital, rate, reserve)
-        shares_after = [int((value / price).to_integral_value(rounding=ROUND_FLOOR)) for value, price in zip(targets, prices)]
+    plan = plan_whole_share_orders(
+        holdings, current_cash, prices, target.to_dict(), fee=rate,
+        cash_buffer=Decimal(str(cash_buffer)), rebalance_buffer=Decimal(str(rebalance_buffer)),
+        gap_cushion=Decimal(str(gap_cushion)),
+    )
+    changes = {order.ticker: order.delta_shares for order in plan.orders}
+    traded = sum(abs(n) * prices[t] for t, n in changes.items())
+    turnover, fees = traded / capital, traded * rate
 
     rows = []
     invested = Decimal(0)
-    for index, symbol in enumerate(tickers):
-        price = prices[index]
-        target_value = targets[index]
-        shares = shares_after[index]
+    for symbol in tickers:
+        price = prices[symbol]
+        target_value = plan.target_values[symbol]
+        shares = holdings.get(symbol, 0) + changes.get(symbol, 0)
         invested += shares * price
         row = {
-            "ETF": symbol, "Target weight (%)": 100 * float(weights[index]),
+            "ETF": symbol, "Target weight (%)": 100 * float(target[symbol]),
             "Close (USD)": float(price), "Target shares": shares,
             "Target value (USD)": float(target_value),
         }
         if holdings_supplied:
-            current = current_shares[index]
+            current = holdings.get(symbol, 0)
             delta = shares - current
             action = f"+BUY {delta}" if delta > 0 else f"-SELL {-delta}" if delta < 0 else "HOLD"
             row.update({
                 "Current shares": current,
-                "Current value (USD)": float(current_values[index]),
-                "Current weight (%)": 100 * float(current_weights[index]),
-                "Target delta (USD)": float(target_value - current_values[index]),
+                "Current value (USD)": float(current_values[symbol]),
+                "Current weight (%)": 100 * float(current_values[symbol] / capital),
+                "Target delta (USD)": float(target_value - current_values[symbol]),
                 "Trade delta": action,
                 "Trade shares": delta,
                 "Trade value (USD)": float(delta * price),
             })
             if rebalance_buffer:
-                row["Inside buffer"] = bool(inside_buffer[index])
+                row["Inside buffer"] = plan.inside_buffer[symbol]
         rows.append(row)
     return OrderWorksheet(
-        pd.DataFrame(rows).set_index("ETF"), current_cash, reserve, fees, capital - invested - fees, turnover,
+        pd.DataFrame(rows).set_index("ETF"), current_cash, plan.reserve, fees, capital - invested - fees, turnover, plan.orders,
     )
-
-
-def _buffered_whole_shares(
-    prices: np.ndarray, targets: np.ndarray, current_shares: list[int], weight_gaps: np.ndarray,
-    inside_buffer: np.ndarray, cash: Decimal, reserve: Decimal, rate: Decimal,
-) -> list[int]:
-    """Fund eligible whole-share buys from cash and net sale proceeds."""
-    changes = []
-    for price, value, current, gap, skip in zip(prices, targets, current_shares, weight_gaps, inside_buffer):
-        target_shares = int((value / price).to_integral_value(rounding=ROUND_FLOOR))
-        if skip:
-            changes.append(0)
-        elif gap < 0:
-            changes.append(min(0, target_shares - current))
-        else:
-            changes.append(max(0, target_shares - current))
-
-    proceeds = sum(-change * price for change, price in zip(changes, prices) if change < 0)
-    buy_cost = sum(change * price for change, price in zip(changes, prices) if change > 0) * (1 + rate)
-    available = max(Decimal(0), cash + proceeds * (1 - rate) - reserve)
-    scale = min(Decimal(1), available / buy_cost) if buy_cost else Decimal(1)
-    return [current + (int(change * scale) if change > 0 else change)
-            for current, change in zip(current_shares, changes)]

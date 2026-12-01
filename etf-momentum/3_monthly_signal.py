@@ -1,6 +1,7 @@
 """Print the frozen sector strategy's monthly worksheet for paper trading."""
 
 import argparse
+import json
 from datetime import date as calendar_date
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -18,11 +19,32 @@ def main() -> None:
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--refresh", action="store_true", help="Refresh the sector price cache")
     source.add_argument("--snapshot", type=Path, help="Replay a saved sector price cache offline")
+    parser.add_argument("--paper-book", type=Path, help="Read the frozen pending orders from a daily JSON book")
     parser.add_argument("--capital", help="Paper portfolio equity in USD, including current holdings")
     parser.add_argument("--holdings", help="Whole shares, e.g. XLK:15,SHY:20. Use an empty string for cash only.")
     parser.add_argument("--prices", help="Optional manual USD closes for all worksheet ETFs, in ETF:price format")
     parser.add_argument("--price-date", type=calendar_date.fromisoformat, help="Date of manual closes (YYYY-MM-DD)")
+    parser.add_argument("--gap-cushion", type=Decimal, default=Decimal(0),
+                        help="Execution sizing haircut as a fraction, e.g. 0.01")
     args = parser.parse_args()
+    if args.paper_book:
+        if any((args.snapshot, args.refresh, args.capital, args.holdings is not None, args.prices,
+                args.price_date, args.gap_cushion)):
+            parser.error("--paper-book uses the inputs and orders already saved by the daily monitor")
+        try:
+            book = json.loads(args.paper_book.read_text(encoding="utf-8"))
+            frozen = book["portfolios"]["frozen"]
+            print(f"模拟账本 {book['last_session']} | 计划成交 {frozen['pending_execution_session']} | {frozen['pending_kind']}")
+            for warning in frozen.get("cash_warnings", ()):
+                print(f"现金提醒  {warning}")
+            for order in frozen["pending"]:
+                n = order["delta_shares"]
+                print(f"[{'BUY' if n > 0 else 'SELL'}] {abs(n)} shares of {order['ticker']}")
+            if not frozen["pending"]:
+                print("本日无新增模拟订单。")
+        except (OSError, ValueError, KeyError) as error:
+            parser.error(str(error))
+        return
     config = FROZEN_SECTOR_CONFIG
     # A pre-existing SPY position can be reduced during a simulated migration.
     supported_holdings = (*config.tickers, BENCHMARK)
@@ -51,7 +73,7 @@ def main() -> None:
     if indicators.signal_dates.empty:
         parser.error("No completed month-end signal with sufficient history")
     signal_date = indicators.signal_dates[-1]
-    target = monthly_target(indicators, signal_date, config).reindex(tickers, fill_value=0.0)
+    target = monthly_target(indicators, signal_date, config, held_tickers=tuple(holdings)).reindex(tickers, fill_value=0.0)
     regime = "锁定进攻池" if signal_date in indicators.blocked_dates else "允许进攻池入选"
     last_session = snapshot.adjusted.index[-1].date()
     closes = manual_prices if manual_prices is not None else snapshot.latest_close
@@ -60,7 +82,7 @@ def main() -> None:
     try:
         worksheet = build_order_sheet(
             target, closes, capital, config.cash_buffer, holdings,
-            transaction_cost=config.transaction_cost, rebalance_buffer=config.rebalance_buffer,
+            transaction_cost=config.transaction_cost, rebalance_buffer=config.rebalance_buffer, gap_cushion=args.gap_cushion,
         )
     except (ValueError, InvalidOperation) as error:
         parser.error(f"Invalid sizing inputs: {error}")
@@ -84,14 +106,14 @@ def main() -> None:
         "Close (USD)": "收盘价 (USD)", "Current shares": "当前股数", "Target shares": "预计成交后股数",
     }).to_string(float_format="{:.2f}".format, na_rep="—"))
 
-    orders = sheet.loc[sheet["Trade shares"].ne(0)].sort_values("Trade shares", kind="stable")
+    orders = worksheet.orders
     print("\n=== 模拟交易清单 | 先卖后买 ===")
-    for symbol, row in orders.iterrows():
-        shares = int(row["Trade shares"])
+    for order in orders:
+        symbol, shares = order.ticker, order.delta_shares
         action = "SELL" if shares < 0 else "BUY"
-        amount = abs(row["Trade value (USD)"])
+        amount = abs(sheet.at[symbol, "Trade value (USD)"])
         print(f"[{action}] {abs(shares)} shares of {symbol} | 预估金额 ${amount:,.2f}")
-    if orders.empty:
+    if not orders:
         print("本次无整股交易。")
     for symbol, row in sheet.loc[sheet["Trade shares"].eq(0)].iterrows():
         if row["Target weight (%)"] > 0 or row["Current shares"] > 0:
@@ -101,7 +123,7 @@ def main() -> None:
     print(f"估算成交后现金 ${worksheet.estimated_cash:,.2f} | 预留目标 ${worksheet.cash_reserve:,.2f}")
     if worksheet.estimated_cash < worksheet.cash_reserve:
         print("当前现金及缓冲带允许的卖出回款不足以达到预留目标。")
-    print(f"月末清单。日度熔断与 {config.trailing_stop_drawdown:.0%} 追踪止损由回测引擎按持仓路径评估。")
+    print("日度风控与月末同日冲突请以 14_daily_paper_monitor.py 的账本指令为准。")
 
 
 if __name__ == "__main__":

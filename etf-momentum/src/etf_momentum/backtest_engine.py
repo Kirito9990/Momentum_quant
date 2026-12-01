@@ -123,16 +123,9 @@ def run_backtest(
         nav_before_trade = cash + positions.sum()
         pre_trade_history[day] = positions / nav_before_trade
         target = pending_target if stateful_ranking else (target_values[day] if trade_rows[day] else None)
-        if target is not None:
-            if risk_enabled and pending_stops.any():
-                # An emergency exit owns its sell legs and SHY buy on a shared execution close.
-                trade_directions = directions.copy() if config.rebalance_buffer else np.sign(target - pre_trade_history[day])
-                trade_directions[pending_stops] = 0.0
-                trade_directions[shy_index] = 0.0
-                positions, cash, turnover[day], fees[day] = execute_buffered_rebalance(
-                    positions, cash, target, trade_directions, config.transaction_cost,
-                )
-            elif config.rebalance_buffer:
+        # A daily risk exit takes the execution close; supersede the entire monthly batch.
+        if target is not None and (not risk_enabled or not pending_stops.any()):
+            if config.rebalance_buffer:
                 positions, cash, turnover[day], fees[day] = execute_buffered_rebalance(
                     positions, cash, target, directions, config.transaction_cost,
                 )

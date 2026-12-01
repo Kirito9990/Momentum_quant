@@ -13,3 +13,5 @@ reports/generated/
 .DS_Store
 data_cache/
 backtest_results.png
+
+paper_books/
