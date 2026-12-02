@@ -31,5 +31,9 @@
     "risks": {}
   },
   "alerts": {},
-  "pending": []
+  "pending": [],
+  "manual_watch": {
+    "holdings": {},
+    "report": "## 手动模拟持仓清单\n\n美东 2026-12-01。SPY 复权收盘 739.05 美元，SMA200 731.58 美元。未触发宏观风控。\n\n清单为空，暂无需评估的 ETF。\n"
+  }
 }
