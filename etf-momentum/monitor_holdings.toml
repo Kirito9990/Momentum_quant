@@ -1,3 +1,6 @@
 # Enter the US market date when your current uninterrupted holding began.
 # Example only: XLP = "2026-11-30"
 [holdings]
+XLE = "2026-12-01"
+XLP = "2026-12-01"
+XLV = "2026-12-01"
