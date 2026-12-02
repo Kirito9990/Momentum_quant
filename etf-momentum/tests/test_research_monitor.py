@@ -8,6 +8,7 @@ import pytest
 from etf_momentum.config import SECTOR_COMPARISON_ETFS, SECTOR_DATA_START_DATE
 from etf_momentum.data_loader import trading_calendar
 from etf_momentum.execution_data import FIELDS, prepare_execution_snapshot
+from etf_momentum.manual_watch import read_watchlist, watch_report
 
 
 @pytest.fixture
@@ -44,6 +45,73 @@ def snapshots(monkeypatch):
     monkeypatch.setattr("etf_momentum.data_loader.latest_completed_session", lambda now: current[0])
     monkeypatch.setattr("etf_momentum.execution_data.download_execution_snapshot", download)
     return current, calls
+
+
+def test_watchlist_same_day_edit_and_email_deduplication(cloud, snapshots, tmp_path, monkeypatch):
+    current, calls = snapshots
+    current[0] = pd.Timestamp("2020-11-30")
+    config = tmp_path / "holdings.toml"
+    output = tmp_path / "research"
+    config.write_text("[holdings]\n")
+    cloud.run(output, initialize=True, watchlist_path=config)
+    assert "清单为空" in (output / "daily.md").read_text(encoding="utf-8")
+    config.write_text('[holdings]\nXLP = "2020-11-27"\n')
+    cloud.run(output, watchlist_path=config)
+    messages = []
+    monkeypatch.setattr(cloud, "send_email", lambda subject, body: messages.append(body))
+    cloud.notify(output)
+    cloud.run(output, watchlist_path=config)
+    cloud.notify(output)
+    assert len(calls) == 2
+    assert len(messages) == 1
+    assert "［手动模拟持仓清单］XLP" in messages[0]
+    assert "［虚构研究组合" in messages[0]
+    assert all(word in messages[0] for word in ("SMA200", "回撤", "高点"))
+
+
+def test_watchlist_hand_calculation_and_history_gaps(tmp_path):
+    from types import SimpleNamespace
+
+    days = pd.bdate_range(end="2020-12-02", periods=202)
+    prices = pd.DataFrame({"SPY": 100., "XLP": 100., "GLD": 100.}, index=days)
+    prices.loc[days[-2], ["XLP", "GLD"]] = 80
+    prices.loc[days[-1], ["XLP", "GLD"]] = 79
+    start = days[-3].date().isoformat()
+    holdings = {"XLP": start, "GLD": start}
+    snapshot = SimpleNamespace(signals=SimpleNamespace(adjusted=prices.loc[:days[-2]], calendar=days))
+    report, alerts = watch_report(snapshot, holdings)
+    assert "20.00%" in report and not alerts
+    snapshot.signals.adjusted = prices
+    report, alerts = watch_report(snapshot, holdings)
+    assert "21.00%" in report and list(alerts) == [f"2020-12-02/manual/XLP/{start}"]
+    report, alerts = watch_report(snapshot, {"XLP": "2020-12-02"})
+    assert "高点 79.00" in report and not alerts
+    with pytest.raises(ValueError, match="缺少有效交易日"):
+        watch_report(snapshot, {"XLP": "2018-01-01"})
+    prices.loc[days[-2], "XLP"] = np.nan
+    with pytest.raises(ValueError, match="行情不完整"):
+        watch_report(snapshot, holdings)
+    config = tmp_path / "holdings.toml"
+    config.write_text('[holdings]\nXLP = "bad"\n')
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        read_watchlist(config)
+
+
+def test_watchlist_missing_history_keeps_checkpoint_and_reports_failure(cloud, snapshots, tmp_path, monkeypatch):
+    config = tmp_path / "holdings.toml"
+    output = tmp_path / "research"
+    config.write_text("[holdings]\n")
+    cloud.run(output, initialize=True, watchlist_path=config)
+    path = output / "state.json"
+    saved = path.read_bytes()
+    config.write_text('[holdings]\nXLP = "2018-01-01"\n')
+    with pytest.raises(ValueError, match="缺少有效交易日"):
+        cloud.run(output, watchlist_path=config)
+    assert path.read_bytes() == saved
+    messages = []
+    monkeypatch.setattr(cloud, "send_email", lambda subject, body: messages.append(subject))
+    cloud.notify(output, failed=True)
+    assert messages == ["ETF 研究监控运行失败"]
 
 
 def test_explicit_init_persistence_catchup_and_duplicate(cloud, snapshots, tmp_path):

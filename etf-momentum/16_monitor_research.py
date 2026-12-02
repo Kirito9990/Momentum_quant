@@ -29,11 +29,12 @@ def append_summary(markdown):
             output.write(markdown + "\n")
 
 
-def run(directory, initialize=False, snapshot_path=None):
+def run(directory, initialize=False, snapshot_path=None, watchlist_path=None):
     import pandas as pd
 
     from etf_momentum.data_loader import latest_completed_session
     from etf_momentum.execution_data import download_execution_snapshot, read_execution_snapshot
+    from etf_momentum.manual_watch import read_watchlist, watch_report
     from etf_momentum.research_monitor import collect, daily_report, validate_state
 
     directory.mkdir(parents=True, exist_ok=True)
@@ -51,21 +52,33 @@ def run(directory, initialize=False, snapshot_path=None):
     end = snapshot.closes.index[-1] if snapshot is not None else latest_completed_session(pd.Timestamp.now(tz="UTC"))
     if previous is not None and end < last:
         raise ValueError("研究状态日期晚于最近已完成交易日")
-    if previous is not None and end == last:
+    holdings = read_watchlist(watchlist_path) if watchlist_path is not None else None
+    prior_watch = previous.get("manual_watch", {}) if previous is not None else {}
+    duplicate = previous is not None and end == last
+    if duplicate and (holdings is None or prior_watch.get("holdings") == holdings):
         logging.info("美东 %s 已处理，无需重复下载或回放", end.date())
-        append_summary(daily_report([previous["latest"]], duplicate=True))
+        append_summary(daily_report([previous["latest"]], duplicate=True) + "\n" + prior_watch.get("report", ""))
         return
     if snapshot is None:
         logging.info("全量下载并验证截至美东 %s 的公开行情", end.date())
         snapshot = download_execution_snapshot(directory.parent / "market" / "research_execution.csv", end)
-    state, rows, monthly = collect(snapshot, previous)
     logging.info("行情验证通过：%s 至 %s，%d 个交易日，%d 个标的",
                  snapshot.closes.index[0].date(), end.date(), *snapshot.closes.shape)
-    save_state(state_path, state)
+    manual_report, manual_alerts = watch_report(snapshot, holdings) if holdings is not None else ("", {})
+    state, rows, monthly = (previous, [previous["latest"]], {}) if duplicate else collect(snapshot, previous)
+    if holdings is not None:
+        state["manual_watch"] = {"holdings": holdings, "report": manual_report}
+        for key, message in manual_alerts.items():
+            if key not in state["alerts"]:
+                state["alerts"][key] = message
+                state["pending"].append(key)
     daily = daily_report(rows)
+    if manual_report:
+        daily += "\n" + manual_report
     (directory / "daily.md").write_text(daily, encoding="utf-8")
     for day, report in monthly.items():
         (directory / f"month-{day}.md").write_text(report, encoding="utf-8")
+    save_state(state_path, state)
     append_summary(daily + ("\n" + "\n".join(monthly.values()) if monthly else ""))
 
 
@@ -114,7 +127,7 @@ def notify(directory, *, failed=False):
         append_summary("## 待发送的风控事件\n\n" + "\n".join(
             f"- {state['alerts'][key]}" for key in state["pending"]
         ))
-        send_email("ETF 研究风控提醒", f"虚构研究组合与公开行情\n\n{alerts}\n\n{url}")
+        send_email("ETF 研究风控提醒", f"触发对象与指标见下文。\n\n{alerts}\n\n{url}")
         state["pending"].clear()
         save_state(path, state)
         logging.info("已投递研究风控邮件")
@@ -126,11 +139,12 @@ if __name__ == "__main__":
     parser.add_argument("--state-dir", required=True, type=Path)
     parser.add_argument("--initialize", action="store_true")
     parser.add_argument("--snapshot", type=Path, help="仅用于离线研究验证")
+    parser.add_argument("--watchlist", type=Path, help="手动模拟持仓 TOML 清单")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         if args.operation == "run":
-            run(args.state_dir, initialize=args.initialize, snapshot_path=args.snapshot)
+            run(args.state_dir, initialize=args.initialize, snapshot_path=args.snapshot, watchlist_path=args.watchlist)
         else:
             notify(args.state_dir, failed=args.operation == "failure")
     except Exception as error:

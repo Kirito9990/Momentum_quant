@@ -102,6 +102,16 @@
 
 ## GitHub Actions 云端收盘研究
 
+### 在网页更新手动模拟持仓
+
+1. 在 Windows、MacBook 或手机的浏览器登录 GitHub，打开私有仓库 `main` 分支的 `etf-momentum/monitor_holdings.toml`。点文件右上方的铅笔。手机页面未显示编辑按钮时，可切换浏览器的桌面版网页。[GitHub 网页编辑说明](https://docs.github.com/en/repositories/working-with-files/managing-files/editing-files)
+2. 在 `[holdings]` 下每行填写一个大写 ETF 代码和带引号的美东交易日期，例如 `XLP = "2026-11-30"`。这是格式示例。部分卖出或加仓时保留日期，全部卖出后删除该行，清仓后再次建仓时填新的起始日。还未有完整收盘的开仓日，等该日收盘后再提交。空清单保留 `[holdings]` 标题。清单仅填写代码和日期。
+3. 点 **Commit changes** 保存到 `main`，或按分支保护提示提交并合并。北京时间每天 07:00 跑一次。要立即检查，可去 **Actions → ETF Research Close Monitor → Run workflow**，保持 `initialize` 未勾选。同一交易日清单有变化时会重新评估，已投递的同日同标的同持有期提醒会去重。
+
+日报和邮件用“手动模拟持仓清单”和“虚构研究组合”标明来源。手动清单的持有期从填入的美东交易日起算，用同一全量行情中的复权收盘价算最高价。以高点 100 为例，收盘 80 回撤恰好 20%，收盘 79 回撤 21% 才触发追踪风控。只有行业 ETF 执行冻结版的回撤和 SPY 宏观风控规则，SPY 和防守 ETF 可记录指标。手动监控评估最近一个有效收盘日，依据当前清单回算高点。缺行情或起始日无有效历史时发送运行失败邮件，并保留上次有效日报。无风险事件的成功运行只保存日报。
+
+### 初始部署
+
 1. **发布代码。** 将本次代码和仓库根目录的 `.github/workflows/etf-research-monitor.yml` 合入 GitHub 默认分支。确认仓库启用了 Actions，且仓库或组织规则允许工作流使用内置 `GITHUB_TOKEN` 写入 `etf-research-state` 分支。工作流已声明 `contents: write`。该分支由首次运行创建。
 2. **配置邮件。** 在 GitHub 仓库打开 **Settings → Secrets and variables → Actions → New repository secret**。按邮箱服务商提供的 SMTP 参数添加 `SMTP_HOST`、`SMTP_PORT`（465 使用隐式 TLS，587 使用 STARTTLS）、`SMTP_USERNAME`、`SMTP_PASSWORD`、`SMTP_FROM` 和 `SMTP_TO`。密码可以使用服务商支持的应用专用密码。比赛报表、账户号和券商 Token 留在本地。也可启用 GitHub 的失败通知作为邮件服务异常时的备用渠道。[GitHub 通知设置](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications)
 3. **只初始化一次。** 打开 **Actions → ETF Research Close Monitor → Run workflow**，选择默认分支，首次勾选 `initialize`。打开这次运行的 **Summary** 查看日报，并在 **Code → 分支 → etf-research-state** 查找 `state.json` 和最近的 `month-YYYY-MM-DD.md`。以后手动补查保持 `initialize` 未勾选。Windows 监控可继续作为本地备用。

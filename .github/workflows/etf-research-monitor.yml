@@ -38,7 +38,7 @@ jobs:
         run: |
           options=()
           if [[ "$INITIALIZE" == true ]]; then options+=(--initialize); fi
-          python etf-momentum/16_monitor_research.py run --state-dir "$RUNNER_TEMP/etf-research/content" "${options[@]}"
+          python etf-momentum/16_monitor_research.py run --state-dir "$RUNNER_TEMP/etf-research/content" --watchlist etf-momentum/monitor_holdings.toml "${options[@]}"
       - name: Persist checkpoint and pending alerts
         run: bash etf-momentum/cloud_research_state.sh publish "$RUNNER_TEMP/etf-research"
       - name: Deliver queued risk alerts

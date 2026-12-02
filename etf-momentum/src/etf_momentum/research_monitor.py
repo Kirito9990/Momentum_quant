@@ -74,11 +74,20 @@ def collect(snapshot, previous):
         macro = bool(engine.below_sma.at[day])
         new_alerts = {}
         if macro and not macro_before:
-            new_alerts[f"{iso}/SPY/macro"] = f"{iso} SPY 复权收盘低于 SMA200"
+            new_alerts[f"{iso}/SPY/macro"] = (
+                f"{iso}［虚构研究组合·市场信号］SPY 复权收盘 {prices.at[day, BENCHMARK]:.2f} 美元"
+                f"，低于 SMA200 {averages.at[day]:.2f} 美元。"
+            )
         macro_before = macro
         for symbol, reasons in sorted(engine.risk_reasons.items()):
             reason = "、".join({"macro_stop": "SPY 宏观风控", "trailing_stop": "持有期回撤超阈值"}[r] for r in reasons)
-            new_alerts[f"{iso}/{symbol}"] = f"{iso} 研究组合 {symbol} 触发{reason}"
+            close, peak = adjusted[symbol], peaks[symbol]
+            market = (f" SPY 复权收盘 {prices.at[day, BENCHMARK]:.2f} 美元，"
+                      f"SMA200 {averages.at[day]:.2f} 美元。" if "macro_stop" in reasons else "")
+            new_alerts[f"{iso}/{symbol}"] = (
+                f"{iso}［虚构研究组合］{symbol} 触发{reason}。"
+                f"复权收盘 {close:.2f} 美元，高点 {peak:.2f} 美元，回撤 {1 - close / peak:.2%}。{market}"
+            )
         for key, message in new_alerts.items():
             if key not in alerts:
                 alerts[key] = message
