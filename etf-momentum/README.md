@@ -37,7 +37,13 @@ Windows PowerShell 可用 `py -3.12 -m venv .venv` 建环境，后续将解释�
 
 月末清单可输入模拟组合美元净值与整股持仓，按同一股数规划器计算单次月末申请。维护日度模拟账本时，用 `3_monthly_signal.py --paper-book 路径` 读取账本已确定的申请，包括风控与月末冲突时的紧急退出指令。手工输入示例见 [月度使用指南](MONTHLY_GUIDE.md#手动股数与差额)。
 
+## 每日云端研究
+
+GitHub Actions 每天北京时间 07:00 检查最近一个已收盘的美股交易日。每次产生简报，风控异常或运行失败时尝试发邮件，月末输出动量报告。云端组合来自公开行情回放，比赛收益、排名和账户明细分别在香港资管通和 IBKR 查看。[首次部署与日常查看](MONTHLY_GUIDE.md#github-actions-云端收盘研究)
+
 ## 整股回测与每日模拟盘
+
+Windows 可用 `.\install_competition_monitor.ps1` 安装每日 07:00 的比赛模拟持仓检查。独立监控从本地 IBKR 模拟成交 CSV 重建持仓，记录收盘指标，并在触发风控或月末时弹出桌面提醒。首次导入和日报字段见[月度指南](MONTHLY_GUIDE.md#Windows-比赛模拟持仓收盘监控)。
 
 ```sh
 .venv/bin/python 13_run_state_machine.py --refresh

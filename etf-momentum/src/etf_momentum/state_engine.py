@@ -1,6 +1,6 @@
 """Offline next-close simulation with integer positions and a USD cash ledger."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from fractions import Fraction
@@ -16,6 +16,24 @@ from .whole_share_orders import Order, SharePlan, plan_whole_share_orders
 
 STRICT = "strict_precommitted"
 AUCTION = "auction_rescaled"
+
+
+def evaluate_held_risk(
+    held_closes: Mapping[str, Decimal], prior_peaks: Mapping[str, Decimal],
+    below_sma: bool, config: MonthlyConfig,
+) -> tuple[dict[str, Decimal], dict[str, tuple[str, ...]]]:
+    """Evaluate continuous sector holdings on one consistent adjusted-price basis."""
+    peaks = {t: max(close, prior_peaks.get(t, close)) for t, close in held_closes.items()}
+    threshold = 1 - Decimal(str(config.trailing_stop_drawdown))
+    reasons = {}
+    for ticker, peak in peaks.items():
+        triggered = tuple(reason for reason, active in (
+            ("macro_stop", config.daily_macro_stop and below_sma),
+            ("trailing_stop", config.daily_trailing_stop and held_closes[ticker] < peak * threshold),
+        ) if active)
+        if triggered:
+            reasons[ticker] = triggered
+    return peaks, reasons
 
 
 @dataclass(frozen=True)
@@ -200,18 +218,9 @@ class StateMachineBacktester:
                 for t in held_closes
             }
             self.holding_indices = held_closes
-        self.holding_peaks = {ticker: max(close, self.holding_peaks.get(ticker, close))
-                              for ticker, close in held_closes.items()}
-        threshold = 1 - Decimal(str(config.trailing_stop_drawdown))
-        macro = config.daily_macro_stop and self.below_sma.at[current_date]
-        self.risk_reasons = {}
-        for ticker, peak in self.holding_peaks.items():
-            reasons = tuple(reason for reason, triggered in (
-                ("macro_stop", macro),
-                ("trailing_stop", config.daily_trailing_stop and held_closes[ticker] < peak * threshold),
-            ) if triggered)
-            if reasons:
-                self.risk_reasons[ticker] = reasons
+        self.holding_peaks, self.risk_reasons = evaluate_held_risk(
+            held_closes, self.holding_peaks, self.below_sma.at[current_date], config,
+        )
         stopped = self.risk_reasons
         self.signal_kind = "risk_exit" if stopped else "none"
         target = {}
@@ -262,7 +271,7 @@ class StateMachineBacktester:
         state = PortfolioState(self.state.date, self.state.cash + income + cash_in_lieu, holdings)
         return state, tuple(adjusted_orders), income, cash_in_lieu
 
-    def run(self) -> StateMachineResult:
+    def run(self, *, observe: Callable[[pd.Timestamp], None] | None = None) -> StateMachineResult:
         """Execute yesterday's queue, mark the book, then freeze tomorrow's orders."""
         self.holding_peaks.clear()
         self.state = self.initial
@@ -286,6 +295,8 @@ class StateMachineBacktester:
                 fills.extend((prior.date, date, fill.ticker, fill.delta_shares, fill.price, fill.fee)
                              for fill in executed)
             pending = self.generate_signals(date, prices)
+            if observe is not None:
+                observe(date)
             orders.extend((date, self.broker.next_close.get(date), order.ticker, order.delta_shares)
                           for order in pending)
         if not ledger:

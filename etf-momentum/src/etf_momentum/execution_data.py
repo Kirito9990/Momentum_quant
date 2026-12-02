@@ -1,5 +1,6 @@
 """Historical dollar closes and cash distributions for whole-share execution."""
 
+import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -63,13 +64,27 @@ def download_execution_snapshot(path: Path, end: pd.Timestamp) -> ExecutionSnaps
 
     path.parent.mkdir(parents=True, exist_ok=True)
     yf.set_tz_cache_location(str(path.parent / "yfinance"))
-    frame = yf.download(
-        list(SECTOR_COMPARISON_ETFS), start=SECTOR_DATA_START_DATE,
-        end=(end + pd.Timedelta(days=1)).date().isoformat(), interval="1d", actions=True,
-        auto_adjust=False, repair=False, ignore_tz=True, keepna=True, progress=False, threads=False,
-    )
+    def fetch(symbols):
+        return yf.download(
+            list(symbols), start=SECTOR_DATA_START_DATE,
+            end=(end + pd.Timedelta(days=1)).date().isoformat(), interval="1d", actions=True,
+            auto_adjust=False, repair=False, ignore_tz=True, keepna=True, progress=False, threads=False,
+        )
+
+    frame = fetch(SECTOR_COMPARISON_ETFS)
     if frame is None or frame.empty:
         raise ValueError("Yahoo Finance returned no execution history")
+    # A failed ticker can coexist with successful tickers in a batch response.
+    # Replace its entire history from this run, never patch individual prices.
+    for symbol in SECTOR_COMPARISON_ETFS:
+        columns = pd.MultiIndex.from_product([FIELDS, [symbol]])
+        if columns.isin(frame.columns).all() and frame.loc[:, columns].notna().all().all():
+            continue
+        logging.warning("重新获取 %s 的完整行情历史", symbol)
+        fresh = fetch([symbol])
+        if fresh is None or fresh.empty or not columns.isin(fresh.columns).all():
+            raise ValueError(f"Missing full execution history for {symbol} after retry")
+        frame = pd.concat([frame.drop(columns=columns.intersection(frame.columns)), fresh.loc[:, columns]], axis=1)
     snapshot = prepare_execution_snapshot(frame, end=end)
     temporary = None
     try:

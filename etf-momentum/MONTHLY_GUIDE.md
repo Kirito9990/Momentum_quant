@@ -99,3 +99,27 @@
 运行后输入模拟组合美元净值（现金加策略持仓市值）及整股持仓，也可传入 `--capital 100000 --holdings XLK:15,SHY:20`。空仓可直接回车或传 `--holdings ''`。估算使用 Yahoo 收盘价，或用 `--prices` 提供清单中每只 ETF 的美元收盘价。若输入 `--price-date`，该日须与快照最后一个交易日一致。已有 SPY 持仓可录入对账，目标权重为零。策略出现新月末信号后，清单会显示信号日与对应的下一个交易日。若计划成交日已过，终端会标明该清单基于历史信号。
 
 当前权重为 `股数 × 收盘价 ÷ 净值`。差值小于或等于 5 个百分点时跳过，与回测的严格触发条件一致。对其余标的先从净值扣除 0.5% 预留，按目标权重计算目标市值并向下取整股数。扣除预计卖出费用后的回款与当前现金共同为买入提供资金。若买入金额、买入费用与预留之和超过可用现金，按比例缩减买单并向下取整。例组合净值 10,000 美元，持有 55 股 XLK 和 45 股 SHY，收盘价均为 100 美元。若目标为 XLK、XLV 各 50%，XLK 差值恰为 5 个百分点，保留原股数。卖出 45 股 SHY 后最多买入 44 股 XLV。按 5 bps 估算费用为 4.45 美元，成交后现金为 95.55 美元。
+
+## GitHub Actions 云端收盘研究
+
+1. **发布代码。** 将本次代码和仓库根目录的 `.github/workflows/etf-research-monitor.yml` 合入 GitHub 默认分支。确认仓库启用了 Actions，且仓库或组织规则允许工作流使用内置 `GITHUB_TOKEN` 写入 `etf-research-state` 分支。工作流已声明 `contents: write`。该分支由首次运行创建。
+2. **配置邮件。** 在 GitHub 仓库打开 **Settings → Secrets and variables → Actions → New repository secret**。按邮箱服务商提供的 SMTP 参数添加 `SMTP_HOST`、`SMTP_PORT`（465 使用隐式 TLS，587 使用 STARTTLS）、`SMTP_USERNAME`、`SMTP_PASSWORD`、`SMTP_FROM` 和 `SMTP_TO`。密码可以使用服务商支持的应用专用密码。比赛报表、账户号和券商 Token 留在本地。也可启用 GitHub 的失败通知作为邮件服务异常时的备用渠道。[GitHub 通知设置](https://docs.github.com/en/subscriptions-and-notifications/how-tos/managing-github-actions-notifications)
+3. **只初始化一次。** 打开 **Actions → ETF Research Close Monitor → Run workflow**，选择默认分支，首次勾选 `initialize`。打开这次运行的 **Summary** 查看日报，并在 **Code → 分支 → etf-research-state** 查找 `state.json` 和最近的 `month-YYYY-MM-DD.md`。以后手动补查保持 `initialize` 未勾选。Windows 监控可继续作为本地备用。
+
+云端用 10 万美元虚构初始资金和 2% 股数缓冲，从冻结版首个具备预热数据的月末回放。风控和模拟成交时点复用原有状态机。回撤用同一行情快照的复权收盘除以连续持有期最高复权收盘后，用 1 减去比值。收盘严格低于 SMA200 时标记宏观风险，行业持仓回撤严格超过 20% 时触发追踪风控。防守 ETF 也记高点与回撤，退出规则沿用冻结版。日报区分已知空仓、持仓已评估和本次因数据或状态异常无法完成评估。
+
+新交易日全量下载并校验覆盖，当天重复运行会复用状态。漏跑后补齐上次日期以来的日记录和月末报告。状态分支保留最新持仓高点、检查日期、风险记录、通知队列和报告的 Git 历史。状态缺失或损坏时，先在该分支找回最后一份有效状态再重跑。队列在发邮件前保存，发送成功后更新送达状态。若 SMTP 已接收但送达状态没能写回，下一次可能重发。正常日以 Summary 为准，详细下载校验及失败记录见运行日志。
+
+每天 07:00（北京时间，UTC 23:00）由 GitHub 托管运行器触发。整点可能排队或漏调度，下一次成功运行会补记。公开仓库 60 天无活动可能停用定时任务。运行器是临时环境，工作流日志默认保留 90 天并受仓库设置约束，研究状态由 Git 分支持久保存。工作流单次上限为 20 分钟。公开仓库的标准托管运行器免费，私有仓库额度按套餐共享，GitHub Free 当前包含每月 12 美元计算额度，约等于标准 Linux 运行器 2,000 分钟。[调度说明](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) · [额度说明](https://docs.github.com/en/billing/concepts/product-billing/github-actions) · [日志保留](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/remove-workflow-artifacts)
+
+完全未触发时，工作流没有运行记录或失败邮件。可在 Actions 查看最近一次 `schedule` 运行，并对照状态分支的 `latest.day` 与最近已完成的美股交易日。假期或周末状态日期可以保持在上一场收盘。确认漏跑后手动补查，保留 `initialize` 未勾选。
+
+## Windows 比赛模拟持仓收盘监控
+
+1. **运行时间。** 在项目目录执行 `.\install_competition_monitor.ps1`，为当前用户注册任务 `ETF-Momentum-Competition-Close`。默认每天本机时间 07:00，本机是北京时间。可用 `-At 08:00` 改时间。电脑开机并登录该 Windows 用户时才能看到桌面弹窗。任务启用错过后补跑，失败后每隔 30 分钟重试，最多两次。脚本按纽约交易日历查最近一个已收盘交易日，含提前收盘。周末复用同一交易日，重跑不会重复记一行。
+
+2. **导入比赛模拟成交。** 把该模拟账户从首次建仓起的实际成交导出为带英文字段名的 IBKR Activity Flex CSV。选 **Trades → Executions**，只保留策略范围内的美元 ETF（含已有 SPY），使用单一账户、佣金之外的实际成交价、纽约日期时间、整股、带列名的逗号分隔文件。所需字段为 `TradeID,TradeDate,Date/Time,Symbol,Buy/Sell,Quantity,TradePrice`，可附带 AssetClass、CurrencyPrimary、LevelOfDetail。示例行 `123,20261201,20261201;160000,XLP,BUY,2,90.50` 仅说明格式。把文件放入 `paper_books/competition/imports/`，以后有新成交时继续放入。重复导出的 TradeID 自动去重，编号冲突或卖出超过已知持仓会报错。撤单、更正、转仓和零股需要先人工核对。导入支持持仓重建，现金、费用和汇率仍以平台为准。[IBKR 逐笔成交字段](https://www.ibkrguides.com/reportingreference/reportguide/tradesfq.htm)
+
+3. **看当日报告。** 手动检查可运行 `.\.venv\Scripts\python.exe 15_monitor_competition.py`，加 `--notify` 可显示桌面通知。日常任务使用独立的 `paper_books/competition/monitor.sqlite3` 持久保存已导入的成交和提醒记录。行情以最新完整复权历史回放，先处理当日拆股、再按成交更新股数。收盘价、复权收盘、行业 ETF 持有期最高复权收盘、回撤、SPY 的 SMA200 和触发原因写入 `reports/generated/competition/daily.csv`。SPY 每天有一行市场指标，注意结合 `holdings_source` 及最近导入成交日期阅读。没有导入时，持仓状态为 `awaiting_fills`；已有导入时，后续仓位按已知成交延续。遗漏新成交会使持仓提醒失准，补导后会重建日报。
+
+4. **看懂提示。** 回撤率 = 1 − 当日复权收盘 ÷ 本轮持有最高复权收盘。持有高点 100、今天收 80，恰好回撤 20%，继续观察；收 79 才触发。完全卖清后再买入会重设高点。SPY 复权收盘严格低于含当日的 SMA200，触发已持行业 ETF 的宏观风控。两项均复用冻结策略规则。月末的最后一个交易日另提醒运行 `3_monthly_signal.py` 做研究。弹窗显示触发日期，以免把补跑的历史信号误认作当天信号。完整事件和异常在同目录 `monitor.log`。可在任务计划程序中停用该任务。

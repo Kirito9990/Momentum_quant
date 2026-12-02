@@ -2,6 +2,7 @@
 
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 
 
@@ -40,6 +41,8 @@ SENSITIVITY_TOP_K = (1, 2)
 MONTHLY_CACHE = Path(__file__).resolve().parents[2] / "data_cache" / "monthly_prices.csv"
 DEFENSIVE_CACHE = MONTHLY_CACHE.with_name("defensive_prices.csv")
 SECTOR_CACHE = MONTHLY_CACHE.with_name("sector_prices.csv")
+RESEARCH_MONITOR_CASH = Decimal("100000")
+RESEARCH_MONITOR_GAP_CUSHION = Decimal("0.02")
 
 
 @dataclass(frozen=True)
