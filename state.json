@@ -1,0 +1,35 @@
+{
+  "portfolio": "frozen-research-v1",
+  "latest": {
+    "day": "2026-12-01",
+    "spy": 739.0499877929688,
+    "sma": 731.5783062744141,
+    "macro": false,
+    "positions": {
+      "XLE": {
+        "shares": 956,
+        "close": 63.09000015258789,
+        "adjusted": 63.09000015258789,
+        "peak": 63.09000015258789,
+        "drawdown": 0.0
+      },
+      "XLP": {
+        "shares": 895,
+        "close": 90.5199966430664,
+        "adjusted": 90.5199966430664,
+        "peak": 90.5199966430664,
+        "drawdown": 0.0
+      },
+      "XLV": {
+        "shares": 416,
+        "close": 180.7899932861328,
+        "adjusted": 180.7899932861328,
+        "peak": 180.7899932861328,
+        "drawdown": 0.0
+      }
+    },
+    "risks": {}
+  },
+  "alerts": {},
+  "pending": []
+}
