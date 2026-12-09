@@ -1,0 +1,13 @@
+{
+  "protocol_commit": "675338c",
+  "data_source": "Yahoo Finance market total return",
+  "correlations_reference_cost_bps": 5,
+  "reference_books_replayed": false,
+  "account_used": false,
+  "public_sha256": {
+    "yahoo_factors_2026-11-30.csv": "ea63f3f60d0ad5cbb02340a9566aa31bba2b0180fae1ca38dbd16b8cb3a14fe7",
+    "V1-daily.csv": "ef9506a3365d408719971ff86c78d16115c43d6f4ec8e5df5680bb5fb2a76782",
+    "V1_no_daily_macro-daily.csv": "e53a3acfd08ac6b3a28d482f918849d837859324c7122ea403c4ff1636a44e0e",
+    "B_dual-daily.csv": "4b5fecdaca2f14ac211ef06539207cb9cfa1ec0846ce562a210b9021f80b5d21"
+  }
+}
