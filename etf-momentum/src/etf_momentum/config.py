@@ -131,3 +131,39 @@ FROZEN_SECTOR_CONFIG = MonthlyConfig(
     trailing_stop_drawdown=SECTOR_WIDE_TRAILING_STOP,
     rebalance_buffer=REBALANCE_BUFFER,
 )
+
+
+@dataclass(frozen=True)
+class ReversionConfig:
+    name: str
+    entry: float = -1.5
+    holding_limit: int = 10
+    trend_filter: bool = False
+    use_rsi: bool = False
+    window: int = 20
+    rsi_window: int = 5
+    rsi_exit: float = 50.0
+    max_positions: int = 4
+    trailing_stop: float = 0.10
+    cash_buffer: float = CASH_BUFFER
+
+
+REVERSION_CANDIDATES = (
+    ReversionConfig("Z20_base"),
+    ReversionConfig("Z20_mild", entry=-1.0),
+    ReversionConfig("Z20_strict", entry=-2.0),
+    ReversionConfig("Z20_short", holding_limit=5),
+    ReversionConfig("Z20_long", holding_limit=15),
+    ReversionConfig("Z20_trend", trend_filter=True),
+    ReversionConfig("RSI5", entry=25, use_rsi=True),
+)
+V2_ALLOCATIONS = (0.8, 0.7, 0.6, 0.5)
+V2_COSTS = (TRANSACTION_COST, 0.0015, 0.003)
+V2_HISTORY_END = "2026-11-30"
+V2_OOS_START = "2023-01-01"
+V2_FORWARD_START = "2026-12-10"
+V2_WALK_START = 2022
+V2_WALK_MIN_TRADES = 25
+V2_CORRELATION_WINDOW = 63
+V2_SHARPE_WINDOW = 126
+V2_BOOTSTRAP = (20, 2000, 20261209)

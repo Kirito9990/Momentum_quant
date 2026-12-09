@@ -14,6 +14,8 @@
 
 实现与默认值见 [冻结配置](src/etf_momentum/config.py)。
 
+V2 多策略实验使用独立虚拟账本。复现命令、均值回归规则、全部历史结果与前瞻方案见 [V2 中文研究报告](reports/v2-multi-strategy-research.md)。
+
 ## 安装与运行
 
 从仓库根目录进入 `etf-momentum/`，使用 Python 3.12 建立项目环境。
