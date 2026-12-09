@@ -1,0 +1,4 @@
+symbol,observed_first,observed_last,common_first,common_last,common_sessions,own_missing_sessions,split_dates,ex_distribution_dates,largest_adjusted_close_delta_date,max_abs_vendor_adjusted_return_delta_bps,mean_abs_vendor_adjusted_return_delta_bps,max_abs_attribution_error
+SPY,2000-05-22,2026-11-30,2000-05-26,2026-11-30,6667,0,,107,2020-03-20,2.520103798,0.006930389877,2.18575158e-16
+QQQ,2000-05-22,2026-11-30,2000-05-26,2026-11-30,6667,0,,90,2018-12-24,0.7076326537,0.003742136962,2.177077962e-16
+IWM,2000-05-26,2026-11-30,2000-05-26,2026-11-30,6667,4,2005-06-09,107,2009-03-24,1.26354043,0.006987050078,2.229119667e-16

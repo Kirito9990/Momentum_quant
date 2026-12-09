@@ -1,0 +1,35 @@
+{
+  "source": "Yahoo Finance via yfinance, unadjusted request with actions and no repair",
+  "window_request_inclusive": [
+    "2000-05-22",
+    "2026-11-30"
+  ],
+  "common_snapshot_inclusive": [
+    "2000-05-26",
+    "2026-11-30"
+  ],
+  "evaluation_first": "2000-06-27",
+  "missing_common_sessions_before_evaluation": [
+    "2000-05-22",
+    "2000-05-23",
+    "2000-05-24",
+    "2000-05-25"
+  ],
+  "raw_sha256": {
+    "SPY": "75b2daefd17a8c766ec9bf83b1cd4d289b7e6215125153caf44d9a8e3b09c2cd",
+    "QQQ": "eeb7ad0fa9a67a9e70069f88fdfdaa404b0dd51e212f1eedf73b7eb1896fb054",
+    "IWM": "8605dc961e50259379ec6fee7ea23c0a5769a60c2d4acdf92779a6f692f15f9e"
+  },
+  "public_return_archive_sha256": {
+    "V1": "ef9506a3365d408719971ff86c78d16115c43d6f4ec8e5df5680bb5fb2a76782",
+    "V1_no_daily_macro": "e53a3acfd08ac6b3a28d482f918849d837859324c7122ea403c4ff1636a44e0e",
+    "V3-B": "4b5fecdaca2f14ac211ef06539207cb9cfa1ec0846ce562a210b9021f80b5d21"
+  },
+  "environment": {
+    "python": "3.12.15",
+    "pandas": "2.2.3",
+    "numpy": "2.3.5",
+    "yfinance": "0.2.66",
+    "exchange-calendars": "4.11.2"
+  }
+}
