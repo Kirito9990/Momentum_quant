@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from .config import TRADING_DAYS
+
 
 @dataclass(frozen=True)
 class Sleeve:
@@ -37,10 +39,11 @@ def settle_net(orders: np.ndarray, cost: float) -> tuple[np.ndarray, np.ndarray]
 
 def simulate_sleeves(
     sleeves: dict[str, Sleeve], allocations: tuple[float, ...], closes: pd.DataFrame,
-    calendar: pd.DatetimeIndex, cost: float,
+    calendar: pd.DatetimeIndex, cost: float, *, cash_rate: float = 0.0,
 ) -> CompositeBook:
     """Scale frozen strategy books, capture netting savings in cash, and reset sleeve NAVs quarterly."""
-    if (len(sleeves) != len(allocations) or any(weight <= 0 for weight in allocations)
+    if (not np.isfinite(cash_rate) or cash_rate < 0 or not sleeves
+            or len(sleeves) != len(allocations) or any(weight <= 0 for weight in allocations)
             or not np.isclose(sum(allocations), 1) or not 0 <= cost < 0.5
             or closes.empty or not closes.index.equals(calendar[(calendar >= closes.index[0])
                                                                 & (calendar <= closes.index[-1])])):
@@ -63,13 +66,16 @@ def simulate_sleeves(
         raise ValueError("Missing or invalid marks or sleeve NAV")
 
     cash, units = fractions.copy(), fractions.copy()
+    daily_cash_rate = np.expm1(np.log1p(cash_rate) / TRADING_DAYS)
     values = np.zeros_like(reference[0])
     last_equity = 1.0
     daily, exposures, fills = [], [], []
     sleeve_rows = {name: [] for name in sleeves}
     for index, date in enumerate(dates):
         marked = values * factors[index]
-        market_pnl = (marked - values).sum(axis=1)
+        interest = cash * daily_cash_rate if index else np.zeros_like(cash)
+        cash += interest
+        market_pnl = (marked - values).sum(axis=1) + interest
         before = marked.sum(axis=1) + cash
         nav = before.sum()
         transfer = np.zeros_like(units)

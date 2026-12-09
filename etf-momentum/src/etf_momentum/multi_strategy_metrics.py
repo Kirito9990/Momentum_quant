@@ -1,5 +1,7 @@
 """Performance, exposure and paired uncertainty diagnostics for the V2 experiment."""
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 
@@ -7,9 +9,9 @@ from .backtest_engine import performance
 from .config import FROZEN_SECTOR_CONFIG, TRADING_DAYS, V2_BOOTSTRAP
 
 
-def evaluate(daily: pd.DataFrame, episodes: pd.DataFrame) -> dict:
+def evaluate(daily: pd.DataFrame, episodes: pd.DataFrame, *, annual_rf: float = FROZEN_SECTOR_CONFIG.rf_annual) -> dict:
     """Use the V1 daily excess-return convention and rebase every contiguous segment."""
-    cfg = FROZEN_SECTOR_CONFIG
+    cfg = replace(FROZEN_SECTOR_CONFIG, rf_annual=annual_rf)
     returns = daily["return"]
     report = performance(returns, daily["turnover"], cfg)
     excess = returns - cfg.rf_annual / TRADING_DAYS

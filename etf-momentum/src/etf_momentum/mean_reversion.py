@@ -70,16 +70,16 @@ def simulate_reversion(
             reserve = nav * rule.cash_buffer
             per_slot = nav * (1 - rule.cash_buffer) / rule.max_positions
             value = min(per_slot, max(0.0, cash - reserve) / ((1 + cost) * len(pending_buys)))
-            if value > 0:
-                fee = value * cost
-                for symbol in pending_buys:
+            fee = value * cost
+            for symbol in pending_buys:
+                if value > 0:
                     positions[symbol] = value
                     cash -= value + fee
                     fees += fee
                     entries[symbol] = (day, value + fee)
                     peaks[symbol] = close[symbol]
-                    orders.append((sessions[day - 1], sessions[day], SECTOR_ETFS[symbol],
-                                   "buy", "entry", value, fee))
+                orders.append((sessions[day - 1], sessions[day], SECTOR_ETFS[symbol],
+                               "buy", "entry", value, fee))
         position_rows.append(positions.copy())
         cash_rows.append(cash)
         fee_rows.append(fees)
@@ -109,6 +109,7 @@ def simulate_reversion(
         pd.DataFrame(position_rows, index=sessions, columns=list(SECTOR_ETFS)),
         pd.Series(cash_rows, index=sessions),
         pd.Series(fee_rows, index=sessions),
-        pd.DataFrame(orders, columns=["signal_date", "execution_date", "symbol", "side", "reason", "value", "fee"]),
+        pd.DataFrame(orders, columns=["signal_date", "execution_date", "symbol", "side", "reason", "value", "fee"])
+        .astype({"signal_date": "datetime64[ns]", "execution_date": "datetime64[ns]", "value": float, "fee": float}),
         pd.DataFrame(episodes, columns=["entry_date", "exit_date", "symbol", "sessions", "net_return", "reason"]),
     )

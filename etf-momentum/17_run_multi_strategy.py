@@ -16,25 +16,8 @@ from etf_momentum.config import (
 )
 from etf_momentum.data_loader import load_prices, read_cached_snapshot
 from etf_momentum.v2_experiment import common_start, run_historical, summarize
+from etf_momentum.v2_outputs import export_ledgers
 from etf_momentum.v2_plots import save_figures
-
-
-def export_ledgers(run, output: Path) -> None:
-    for name, book in run.books.items():
-        stem = name.replace("/", "-").replace(" ", "_")
-        book.daily.to_csv(output / f"{stem}-daily.csv", index_label="date")
-        book.exposures.to_csv(output / f"{stem}-exposure.csv", index_label="date")
-        run.episodes[name].to_csv(output / f"{stem}-episodes.csv", index=False)
-        if not book.executions.empty:
-            book.executions.to_csv(output / f"{stem}-portfolio-fills.csv", index=False)
-        for sleeve, history in book.sleeves.items():
-            sleeve_stem = sleeve.replace("/", "-").replace(" ", "_")
-            history.to_csv(output / f"{stem}-{sleeve_stem}-sleeve.csv", index_label="date")
-    for name, book in run.reversion.items():
-        book.orders.to_csv(output / f"{name}-orders.csv", index=False)
-    run.momentum.risk_events.to_csv(output / "momentum-risk.csv", index=False)
-    run.no_macro.risk_events.to_csv(output / "momentum-no-daily-macro-risk.csv", index=False)
-    run.momentum.schedule.join(run.momentum.targets).to_csv(output / "momentum-monthly-targets.csv")
 
 
 def main() -> None:
@@ -43,7 +26,7 @@ def main() -> None:
     source.add_argument("--snapshot", type=Path, help="Validated, complete V1 sector price CSV")
     source.add_argument("--refresh", action="store_true", help="Download a separate V2 Yahoo snapshot")
     parser.add_argument("--output", type=Path, default=Path("reports/generated/v2"))
-    parser.add_argument("--forward-start", help="Independent from-cash replay on or after this US date")
+    parser.add_argument("--forward-start", help="Exploratory from-cash replay. Use command 19 for sealed observations")
     args = parser.parse_args()
     path = args.snapshot or SECTOR_CACHE.with_name("sector_v2_prices.csv")
     kwargs = {"tickers": SECTOR_COMPARISON_ETFS, "start_date": SECTOR_DATA_START_DATE}
@@ -63,7 +46,7 @@ def main() -> None:
         start = common_start(snapshot)
     args.output.mkdir(parents=True, exist_ok=True)
     manifest = {
-        "mode": "prospective" if args.forward_start else "historical",
+        "mode": "forward_replay" if args.forward_start else "historical",
         "requested_forward_start": args.forward_start,
         "snapshot": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
         "snapshot_start": str(snapshot.adjusted.index[0].date()), "test_start": str(start.date()),
