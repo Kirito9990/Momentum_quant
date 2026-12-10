@@ -1,0 +1,4 @@
+as_of,venue_scope,reference_security_rows,same_date_positive_cap_rows,unconsolidated_top500_rows,top500_duplicate_known_cik,top500_duplicate_known_lei,top500_missing_cik,top500_missing_lei,top500_missing_share_class_figi,top500_nonpositive_or_missing_volume
+2016-11-30,XNYS/XNAS,3693,3091,500,9,8,5,27,0,2
+2021-11-30,XNYS/XNAS,4558,4084,500,11,10,0,22,0,3
+2026-11-30,XNYS/XNAS,4016,4011,500,6,6,0,18,0,0
