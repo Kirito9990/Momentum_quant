@@ -1,0 +1,29 @@
+{
+  "status": "locally_sealed_hash_only",
+  "protocol_commit": "3c0617e",
+  "market_session": "2026-12-09",
+  "market_close_utc": "2026-12-09T21:00:00Z",
+  "first_observation_recorded_utc": "2026-12-10T06:38:51.5905116Z",
+  "first_observation_clock_source": "UTC creation timestamp of the first retained aggregate capture",
+  "provider": "Index One",
+  "provider_version": null,
+  "coverage_scope": "provider-visible eligible XNYS/XNAS shares",
+  "registry_rows": 10482,
+  "eligible_listed_rows": 4019,
+  "same_date_positive_market_cap_rows": 3982,
+  "shortlist": 600,
+  "observed_sample_securities": 500,
+  "raw_snapshot_retained": false,
+  "raw_storage_permission": "unconfirmed",
+  "security_factor_content_sha256": "e0a676738b709e8d8843031172e8ff7592d56beb72f5f602b566417f6c6240c2",
+  "frozen_input_field_scope": [
+    "permanent share-class id",
+    "research issuer key",
+    "market cap",
+    "median dollar volume",
+    "price momentum",
+    "low volatility",
+    "short reversal",
+    "volume change"
+  ]
+}

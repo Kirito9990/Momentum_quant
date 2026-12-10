@@ -1,0 +1,15 @@
+{
+  "security": "Kellanova",
+  "signal": "2025-11-28",
+  "entry_close_session": "2025-12-01",
+  "effective_date": "2025-12-11",
+  "public_gross_cash_per_share_usd": 83.5,
+  "indexone_cash_matches_public": true,
+  "entry_records": 1,
+  "eligible_dividend_events_after_entry": 0,
+  "other_unresolved_actions_in_holding": 0,
+  "gross_entitlement_return": 0.005176360981768102,
+  "spendable_cash_date": null,
+  "scope": "sidecar reconciliation; not applied to original diagnostic or formal execution",
+  "source": "https://www.sec.gov/Archives/edgar/data/55067/000087666125000958/ruleprovisionnotice.htm"
+}
