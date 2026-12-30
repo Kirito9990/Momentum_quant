@@ -1,5 +1,11 @@
 # V5-B 真实因子 ETF 回测与双路线验收
 
+## 简历表述 / CV wording
+
+**中文**　用 Codex 辅助回测五只因子 ETF 的等权、逆波动率及等风险贡献配置。历史检验段中，按训练期波动率匹配的因子组合回撤较小，但扣费后收益和夏普均低于 SPY/SHY 基准。
+
+**English**  Compared equal-weight, inverse-volatility, and equal-risk-contribution allocations across five factor ETFs in Codex-assisted backtests. In the historical test period, the volatility-matched factor portfolio had a smaller drawdown but lower net return and Sharpe than the SPY/SHY benchmark.
+
 **完成本轮要求的实际绩效研究。** Track B 在冻结规则下跑完真实基金行情、七组候选与对照、三个成本档及 21/42/63 场窗口。静态因子分散改善了一些尾部指标，未改善同期净收益或夏普。动态配置降低了部分危机损失，交易更频密，检验段也未达门槛。**这轮不进入策略融合。** Track A 仍缺完整历史股票池和退市结算，Round 5 授权目录仍缺真实日报。 [预登记](v5b-factor-etf-protocol.md) · [Track A、预算及 Round 5](v5a-data-and-budget.md)
 
 ## 数据与执行
