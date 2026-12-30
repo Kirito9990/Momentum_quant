@@ -1,5 +1,11 @@
 # V5-A 证券级探索性因子研究
 
+## 简历表述 / CV wording
+
+**中文**　设计研究并用 Codex 辅助检验四个价格与成交量信号，覆盖 24 个月末截面，每期 500 只美股。Rank IC、五分组和区块 Bootstrap 检验未发现稳健的次月收益预测证据。
+
+**English**  Designed a Codex-assisted study of four price and volume signals across 24 month-ends, with 500 U.S. stocks per month. Rank IC, quintile analysis, and block bootstrap found no robust evidence of next-month return predictability in this sample.
+
 2026-12-10 香港时间。补充预登记提交 `3c0617e`。原发行人级 Top 500 独立协议仍有效。
 
 **取得了真实股票截面结果。四个价格和量能因子均未显示稳定的正向 Rank IC，正式 A–F 回测继续受阻。**
